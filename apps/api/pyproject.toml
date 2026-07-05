@@ -1,0 +1,30 @@
+[project]
+name = "markdownify-api"
+version = "0.1.0"
+description = "Self-hosted content-to-Markdown pipeline (family deployment)"
+requires-python = ">=3.12"
+
+# Pin exact versions in the lockfile (uv.lock). Verify each against PyPI before
+# pinning; run `make security-scan` after any change. Ranges here are the floor;
+# the lockfile is the source of truth.
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "python-multipart>=0.0.9",
+  "ebooklib>=0.18",
+  "markdownify>=0.11",
+  "beautifulsoup4>=4.12",
+  "lxml>=5.1",
+  "pyjwt[crypto]>=2.8",
+  "cryptography>=42.0",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+# GPU-only deps live in requirements-gpu.txt (installed only on a GPU host);
+# keeping them out of the extras lets this project resolve/lock on non-GPU boxes.
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

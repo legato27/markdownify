@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdownify — Universal Content to Markdown</title>
+<!-- H3: DOMPurify sanitizes all rendered markdown before it touches the DOM;
+     raw HTML stays disabled in the renderer. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js"></script>
+<style>
+  :root{
+    --ink:#0a0e0d;          /* near-black green-black */
+    --panel:#111716;
+    --panel2:#0d1211;
+    --line:#1f2a28;
+    --line2:#2b3a37;
+    --fog:#8a9a96;          /* muted text */
+    --chalk:#e8efec;
+    --signal:#5ef2c4;        /* signal mint */
+    --signal-dim:#2f6b59;
+    --amber:#f2b35e;         /* fallback/transcribe */
+    --violet:#9d8cff;        /* video */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--ink);
+    color:var(--chalk);
+    font-family:'Inter','SF Pro Text',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    line-height:1.5;
+    padding-bottom:80px;
+  }
+  ::selection{background:var(--signal);color:var(--ink)}
+
+  .mono{font-family:'SF Mono','JetBrains Mono',ui-monospace,Menlo,monospace}
+
+  /* ---- shell ---- */
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header.bar{
+    border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:40;
+    background:rgba(10,14,13,.82);
+    backdrop-filter:blur(14px);
+  }
+  .bar-inner{display:flex;align-items:center;justify-content:space-between;height:64px}
+  .logo{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:-.02em}
+  .logo .glyph{
+    width:30px;height:30px;border-radius:8px;
+    background:linear-gradient(135deg,var(--signal),var(--signal-dim));
+    display:grid;place-items:center;color:var(--ink);font-weight:800;
+    font-family:ui-monospace,monospace;font-size:15px;
+    box-shadow:0 0 0 1px rgba(94,242,196,.3), 0 6px 22px -8px rgba(94,242,196,.5);
+  }
+  .logo small{display:block;font-size:11px;color:var(--fog);font-weight:400;letter-spacing:.04em}
+  .bar-meta{display:flex;gap:18px;align-items:center;font-size:12px;color:var(--fog)}
+  .pill{display:flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:100px;padding:5px 12px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--signal);box-shadow:0 0 8px var(--signal)}
+  .dot.off{background:var(--fog);box-shadow:none}
+  .dot.warn{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+
+  /* ---- hero / intake ---- */
+  .hero{padding:54px 0 30px}
+  .eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--signal);margin-bottom:18px;font-weight:500}
+  h1{font-size:clamp(30px,5vw,52px);line-height:1.02;letter-spacing:-.03em;font-weight:680;max-width:16ch}
+  h1 em{font-style:normal;color:var(--fog)}
+  .sub{margin-top:18px;color:var(--fog);max-width:54ch;font-size:16px}
+
+  /* intake card */
+  .intake{margin-top:34px;border:1px solid var(--line2);border-radius:18px;background:linear-gradient(180deg,var(--panel),var(--panel2));overflow:hidden}
+  .tabs{display:flex;border-bottom:1px solid var(--line)}
+  .tab{
+    flex:1;padding:16px 14px;background:none;border:none;color:var(--fog);
+    font-size:14px;cursor:pointer;display:flex;align-items:center;gap:10px;justify-content:center;
+    font-weight:500;position:relative;transition:color .2s;font-family:inherit;
+  }
+  .tab .ti{width:20px;height:20px;opacity:.8}
+  .tab[aria-selected="true"]{color:var(--chalk)}
+  .tab[aria-selected="true"]::after{content:"";position:absolute;left:18px;right:18px;bottom:-1px;height:2px;background:var(--signal)}
+  .tab:hover{color:var(--chalk)}
+
+  .drop{padding:34px;min-height:200px}
+  .dropzone{
+    border:1.5px dashed var(--line2);border-radius:14px;padding:36px;text-align:center;
+    transition:border-color .2s,background .2s;cursor:pointer;
+  }
+  .dropzone:hover,.dropzone.drag{border-color:var(--signal-dim);background:rgba(94,242,196,.03)}
+  .dz-icon{width:46px;height:46px;margin:0 auto 14px;color:var(--signal)}
+  .dz-title{font-size:16px;font-weight:560;margin-bottom:6px}
+  .dz-sub{color:var(--fog);font-size:13px}
+  .formats{margin-top:18px;display:flex;flex-wrap:wrap;gap:7px;justify-content:center}
+  .fmt{font-size:11px;color:var(--fog);border:1px solid var(--line);border-radius:6px;padding:3px 9px}
+
+  .urlbar{display:flex;gap:10px;margin-top:6px}
+  .urlbar input{
+    flex:1;background:var(--ink);border:1px solid var(--line2);border-radius:11px;
+    padding:15px 16px;color:var(--chalk);font-size:14px;font-family:inherit;
+  }
+  .urlbar input:focus{outline:none;border-color:var(--signal-dim);box-shadow:0 0 0 3px rgba(94,242,196,.1)}
+  .urlbar input::placeholder{color:#5a6764}
+  .btn{
+    background:var(--signal);color:var(--ink);border:none;border-radius:11px;
+    padding:0 24px;font-weight:640;font-size:14px;cursor:pointer;white-space:nowrap;
+    transition:transform .12s, box-shadow .2s;font-family:inherit;
+  }
+  .btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px -10px var(--signal)}
+  .btn:active{transform:translateY(0)}
+  .btn:disabled{opacity:.5;cursor:default;transform:none;box-shadow:none}
+  .url-hint{margin-top:14px;font-size:12px;color:var(--fog);display:flex;align-items:center;gap:8px}
+  .url-hint .k{color:var(--violet)}
+
+  /* options row */
+  .opts{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;padding-top:22px;border-top:1px solid var(--line)}
+  .opt{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--fog);border:1px solid var(--line2);border-radius:9px;padding:9px 13px;cursor:pointer;user-select:none}
+  .opt:hover{color:var(--chalk)}
+  .toggle{width:34px;height:19px;border-radius:100px;background:var(--line2);position:relative;transition:background .2s;flex-shrink:0}
+  .toggle::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--fog);transition:transform .2s,background .2s}
+  .opt.on .toggle{background:var(--signal-dim)}
+  .opt.on .toggle::after{transform:translateX(15px);background:var(--signal)}
+  .opt.on{color:var(--chalk);border-color:var(--signal-dim)}
+
+  /* ---- pipeline / job view ---- */
+  section.flow{padding:48px 0 10px;display:none}
+  section.flow.show{display:block}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:26px}
+  .sec-head h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--fog);font-weight:600}
+  .sec-head .note{font-size:12px;color:var(--fog)}
+
+  .job{border:1px solid var(--line);border-radius:16px;background:var(--panel2);overflow:hidden;margin-bottom:18px}
+  .job-top{display:flex;align-items:center;gap:16px;padding:18px 20px;border-bottom:1px solid var(--line)}
+  .job.compact .job-top{border-bottom:none}
+  .job-thumb{width:46px;height:46px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;font-size:20px}
+  .t-video{background:rgba(157,140,255,.12);color:var(--violet);border:1px solid rgba(157,140,255,.25)}
+  .t-audio{background:rgba(242,179,94,.12);color:var(--amber);border:1px solid rgba(242,179,94,.25)}
+  .t-book{background:rgba(94,242,196,.1);color:var(--signal);border:1px solid rgba(94,242,196,.25)}
+  .job-id{flex:1;min-width:0}
+  .job-id .nm{font-size:14.5px;font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .job-id .meta{font-size:12px;color:var(--fog);margin-top:3px}
+  .job-stat{font-size:12px;font-weight:600;padding:5px 11px;border-radius:7px;white-space:nowrap}
+  .s-run{background:rgba(94,242,196,.12);color:var(--signal)}
+  .s-done{background:rgba(94,242,196,.12);color:var(--signal)}
+  .s-wait{background:rgba(138,154,150,.12);color:var(--fog)}
+  .s-fail{background:rgba(242,179,94,.12);color:var(--amber)}
+  .job-open{font-size:12.5px;border:1px solid var(--line2);background:none;color:var(--chalk);border-radius:8px;padding:7px 13px;cursor:pointer;font-family:inherit}
+  .job-open:hover{border-color:var(--signal-dim)}
+
+  /* stage rail */
+  .rail{display:flex;padding:20px 20px 22px;gap:0;position:relative}
+  .stage{flex:1;position:relative;padding-right:8px}
+  .stage:not(:last-child)::after{
+    content:"";position:absolute;top:11px;left:calc(50% + 14px);right:calc(-50% + 14px);height:2px;background:var(--line2);
+  }
+  .stage.complete:not(:last-child)::after{background:var(--signal-dim)}
+  .node{
+    width:24px;height:24px;border-radius:50%;border:2px solid var(--line2);background:var(--panel2);
+    display:grid;place-items:center;position:relative;z-index:2;margin-bottom:10px;
+    font-size:11px;color:var(--fog);
+  }
+  .stage.complete .node{border-color:var(--signal);background:var(--signal);color:var(--ink);font-weight:700}
+  .stage.active .node{border-color:var(--signal);box-shadow:0 0 0 4px rgba(94,242,196,.14)}
+  .stage.active .node .spin{width:9px;height:9px;border:2px solid var(--signal);border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
+  .stage.failed .node{border-color:var(--amber);color:var(--amber);font-weight:700}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .stage .lab{font-size:12px;color:var(--fog);font-weight:500}
+  .stage.active .lab,.stage.complete .lab{color:var(--chalk)}
+  .stage.failed .lab{color:var(--amber)}
+  .stage .suh{font-size:11px;color:var(--fog);margin-top:2px;height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .stage.active .suh{color:var(--signal)}
+
+  /* fallback callout inside active job */
+  .callout{margin:0 20px 20px;border:1px solid rgba(242,179,94,.3);background:rgba(242,179,94,.06);border-radius:11px;padding:13px 15px;display:flex;gap:12px;align-items:flex-start;font-size:12.5px;color:#e7d3b0}
+  .callout .ci{color:var(--amber);flex-shrink:0;margin-top:1px}
+  .callout b{color:var(--amber);font-weight:600}
+
+  /* ---- output preview ---- */
+  .out{border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:8px}
+  .out-bar{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .out-bar .left{display:flex;align-items:center;gap:12px;font-size:13px}
+  .seg{display:flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+  .seg button{background:none;border:none;color:var(--fog);font-size:12px;padding:6px 13px;cursor:pointer;font-family:inherit}
+  .seg button.on{background:var(--line2);color:var(--chalk)}
+  .out-actions{display:flex;gap:9px}
+  .gbtn{font-size:12.5px;border:1px solid var(--line2);background:none;color:var(--chalk);border-radius:8px;padding:7px 13px;cursor:pointer;display:flex;align-items:center;gap:7px;font-family:inherit}
+  .gbtn:hover{border-color:var(--signal-dim)}
+  .gbtn.prime{background:var(--signal);color:var(--ink);border-color:var(--signal);font-weight:600}
+
+  .out-body{display:grid;grid-template-columns:200px 1fr}
+  .toc{border-right:1px solid var(--line);padding:16px 14px;background:var(--panel2)}
+  .toc .tt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--fog);margin-bottom:12px}
+  .toc a{display:block;font-size:12.5px;color:var(--fog);padding:6px 9px;border-radius:7px;text-decoration:none;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .toc a:hover{background:var(--line);color:var(--chalk)}
+  .toc a.cur{background:rgba(94,242,196,.1);color:var(--signal)}
+  .render{padding:26px 30px;min-height:340px;max-height:640px;overflow:auto;background:var(--ink)}
+
+  /* markdown render styling */
+  .render h1{font-size:24px;letter-spacing:-.02em;margin-bottom:6px}
+  .render .fm{border:1px solid var(--line);border-left:3px solid var(--signal);border-radius:0 8px 8px 0;padding:13px 16px;margin:16px 0 24px;font-size:12.5px}
+  .render .fm .row{display:flex;gap:10px;margin:3px 0}
+  .render .fm .key{color:var(--violet);min-width:74px;flex-shrink:0}
+  .render .fm .val{color:var(--fog);word-break:break-word}
+  .render h2{font-size:17px;margin:26px 0 10px;padding-top:18px;border-top:1px solid var(--line);letter-spacing:-.01em}
+  .render h2:first-of-type{border-top:none;padding-top:0}
+  .render h3{font-size:15px;margin:20px 0 8px}
+  .render p,.render li{color:#c2cecb;font-size:14.5px;max-width:64ch}
+  .render p{margin:12px 0}
+  .render ul,.render ol{padding-left:22px;margin:12px 0}
+  .render blockquote{border-left:3px solid var(--line2);padding-left:14px;color:var(--fog);margin:12px 0}
+  .render code{background:var(--panel);padding:2px 6px;border-radius:5px;font-size:13px}
+  .render pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;margin:12px 0}
+  .render pre code{background:none;padding:0}
+  .render img{max-width:100%}
+  .render a{color:var(--signal)}
+  .render table{border-collapse:collapse;margin:12px 0;font-size:13.5px}
+  .render th,.render td{border:1px solid var(--line);padding:6px 10px;color:#c2cecb}
+  .render .ts{color:var(--signal-dim);font-size:11px}
+  .render .spk{color:var(--amber);font-weight:600;font-size:13px}
+
+  .raw{padding:26px 30px;font-size:13px;color:#aebbb8;white-space:pre-wrap;display:none;background:var(--ink);max-height:640px;overflow:auto;word-break:break-word}
+
+  footer{margin-top:60px;border-top:1px solid var(--line);padding:30px 0;color:var(--fog);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px}
+  footer .mono{color:var(--fog)}
+
+  @media(max-width:760px){
+    .out-body{grid-template-columns:1fr}
+    .toc{display:none}
+    .rail{flex-direction:column;gap:14px}
+    .stage:not(:last-child)::after{display:none}
+    .stage{display:flex;align-items:center;gap:12px;padding:0}
+    .node{margin-bottom:0}
+    .tab span{display:none}
+    .bar-meta .pill:last-child{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar-inner">
+    <div class="logo">
+      <div class="glyph">↓</div>
+      <div>Markdownify<small>self-hosted · runs on your hardware</small></div>
+    </div>
+    <div class="bar-meta">
+      <div class="pill"><span class="dot off" id="api-dot"></span> <span id="api-state">API · connecting…</span></div>
+      <div class="pill mono" id="who">—</div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- HERO + INTAKE -->
+  <div class="hero">
+    <div class="eyebrow">Books · Audiobooks · Video</div>
+    <h1>Turn anything you read or hear into <em>clean Markdown.</em></h1>
+    <p class="sub">One pipeline. Drop an EPUB, point it at an audiobook, or paste a YouTube link — it routes to the right engine, transcribes only when it has to, and hands back structured Markdown with frontmatter and chapters.</p>
+
+    <div class="intake">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true" data-tab="book">
+          <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5a2 2 0 0 1 2-2h11v16H6a2 2 0 0 0-2 2z"/><path d="M17 3v16"/></svg>
+          <span>Ebook / PDF</span>
+        </button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="audio">
+          <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12"/></svg>
+          <span>Audiobook</span>
+        </button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="video">
+          <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/></svg>
+          <span>Video / YouTube</span>
+        </button>
+      </div>
+
+      <!-- BOOK panel -->
+      <div class="drop" id="panel-book">
+        <div class="dropzone" id="dz-book">
+          <svg class="dz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <div class="dz-title">Drop an ebook, or click to browse</div>
+          <div class="dz-sub">Structured formats parse instantly, entirely on your hardware.</div>
+          <div class="formats">
+            <span class="fmt">EPUB</span><span class="fmt">MOBI</span><span class="fmt">PDF</span><span class="fmt">DOCX</span><span class="fmt">HTML</span><span class="fmt">FB2</span>
+          </div>
+        </div>
+        <input type="file" id="file-book" style="display:none" accept=".epub,.mobi,.azw3,.pdf,.docx,.html,.fb2">
+        <div class="opts">
+          <div class="opt on" id="opt-split"><span class="toggle"></span> Split by chapter</div>
+          <div class="opt on" id="opt-fm"><span class="toggle"></span> YAML frontmatter</div>
+        </div>
+      </div>
+
+      <!-- AUDIO panel -->
+      <div class="drop" id="panel-audio" style="display:none">
+        <div class="dropzone" id="dz-audio">
+          <svg class="dz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12"/></svg>
+          <div class="dz-title">Drop an audiobook, or click to browse</div>
+          <div class="dz-sub">Transcribes locally via a Whisper server (faster-whisper). One narrator? Leave diarization off for speed.</div>
+          <div class="formats">
+            <span class="fmt">M4B</span><span class="fmt">MP3</span><span class="fmt">M4A</span><span class="fmt">FLAC</span><span class="fmt">WAV</span><span class="fmt">OGG</span>
+          </div>
+        </div>
+        <input type="file" id="file-audio" style="display:none" accept=".m4b,.mp3,.m4a,.flac,.wav,.ogg">
+        <div class="opts">
+          <div class="opt" id="opt-diarize"><span class="toggle"></span> Speaker diarization</div>
+          <div class="opt on" id="opt-ts"><span class="toggle"></span> Keep timestamps</div>
+        </div>
+      </div>
+
+      <!-- VIDEO panel -->
+      <div class="drop" id="panel-video" style="display:none">
+        <div class="urlbar">
+          <input id="url" placeholder="https://youtube.com/watch?v=…" />
+          <button class="btn" id="btn-video">Convert →</button>
+        </div>
+        <div class="url-hint">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="k"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+          Checks for <span class="k">official captions</span> first → auto-captions → falls back to local transcription. URLs are SSRF-validated before any fetch.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIPELINE -->
+  <section class="flow" id="sec-jobs">
+    <div class="sec-head">
+      <h2 id="jobs-title">Active job</h2>
+      <div class="note mono" id="jobs-note"></div>
+    </div>
+    <div id="jobs"></div>
+  </section>
+
+  <!-- RESULT -->
+  <section class="flow" id="sec-result">
+    <div class="sec-head" style="margin-top:6px">
+      <h2>Result</h2>
+      <div class="note mono" id="result-note"></div>
+    </div>
+
+    <div class="out">
+      <div class="out-bar">
+        <div class="left">
+          <div class="seg">
+            <button class="on" id="seg-prev">Preview</button>
+            <button id="seg-raw">Raw .md</button>
+          </div>
+        </div>
+        <div class="out-actions">
+          <button class="gbtn" id="btn-zip">Per-chapter ZIP</button>
+          <button class="gbtn prime" id="btn-dl">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 12l-4-4m4 4l4-4"/><path d="M4 20h16"/></svg>
+            Download
+          </button>
+        </div>
+      </div>
+
+      <div class="out-body">
+        <nav class="toc" id="toc">
+          <div class="tt">Contents</div>
+        </nav>
+        <div class="render" id="rendered-view"></div>
+        <div class="raw" id="raw-view"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Markdownify — runs entirely on your hardware. Nothing leaves your machine unless you route to an API tier.</div>
+    <div class="mono">v0.1 · pandoc · faster-whisper · yt-dlp · poppler</div>
+  </footer>
+</div>
+
+<script>
+"use strict";
+// API base: same-origin proxy in prod, tunnel host by default, localhost for dev.
+const API = window.API_BASE ||
+  new URLSearchParams(location.search).get("api") ||
+  (location.protocol === "file:"
+    ? "http://localhost:7878"
+    // dev two-port flow: UI on the static server (:5173), API on :7878
+    : location.port === "5173"
+    ? `http://${location.hostname}:7878`
+    // single-origin: the API itself served this page (NVIDIA Sync / tunnel / prod)
+    : location.origin);
+
+const $ = id => document.getElementById(id);
+let currentMd = "";
+let currentName = "markdownify";
+
+/* ---------------- header: health + identity ---------------- */
+async function refreshHealth(){
+  try{
+    const r = await fetch(API + "/healthz", {credentials:"include"});
+    const ok = r.ok;
+    $("api-dot").className = "dot" + (ok ? "" : " warn");
+    $("api-state").textContent = ok ? "API · online" : "API · error";
+  }catch{
+    $("api-dot").className = "dot off";
+    $("api-state").textContent = "API · offline";
+  }
+}
+async function refreshWho(){
+  try{
+    const r = await fetch(API + "/api/me", {credentials:"include"});
+    if(r.ok){ $("who").textContent = (await r.json()).email; return; }
+    $("who").textContent = r.status === 401 ? "not signed in" : "auth error";
+  }catch{ $("who").textContent = location.hostname || "local"; }
+}
+refreshHealth(); refreshWho();
+setInterval(refreshHealth, 30000);
+
+/* ---------------- tabs & option toggles ---------------- */
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected","false"));
+  t.setAttribute("aria-selected","true");
+  ["book","audio","video"].forEach(p => $("panel-"+p).style.display = (p===t.dataset.tab)?"block":"none");
+}));
+document.querySelectorAll(".opt").forEach(o => o.addEventListener("click", () => o.classList.toggle("on")));
+const optOn = id => $(id).classList.contains("on");
+
+/* ---------------- dropzones ---------------- */
+function wireDrop(dzId, inputId, handler){
+  const dz = $(dzId), input = $(inputId);
+  dz.addEventListener("click", () => input.click());
+  input.addEventListener("change", () => { if(input.files[0]) handler(input.files[0]); input.value=""; });
+  ["dragover","dragenter"].forEach(ev => dz.addEventListener(ev, e => {e.preventDefault(); dz.classList.add("drag");}));
+  ["dragleave","drop"].forEach(ev => dz.addEventListener(ev, e => {e.preventDefault(); dz.classList.remove("drag");}));
+  dz.addEventListener("drop", e => { if(e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]); });
+}
+wireDrop("dz-book","file-book", f => runJob("ebook", f.name, () => postEbook(f)));
+wireDrop("dz-audio","file-audio", f => runJob("audio", f.name, () => postAudio(f)));
+$("btn-video").addEventListener("click", () => {
+  const url = $("url").value.trim();
+  if(!url) return;
+  runJob("video", url, () => postVideo(url));
+});
+$("url").addEventListener("keydown", e => { if(e.key==="Enter") $("btn-video").click(); });
+
+/* ---------------- API calls ---------------- */
+async function postEbook(f){
+  const fd = new FormData();
+  fd.append("file", f);
+  fd.append("split_by_chapter", optOn("opt-split"));
+  fd.append("add_frontmatter", optOn("opt-fm"));
+  return fetch(API + "/api/convert/ebook", {method:"POST", body:fd, credentials:"include"});
+}
+async function postAudio(f){
+  const fd = new FormData();
+  fd.append("file", f);
+  fd.append("diarize", optOn("opt-diarize"));
+  fd.append("keep_timestamps", optOn("opt-ts"));
+  return fetch(API + "/api/convert/audio", {method:"POST", body:fd, credentials:"include"});
+}
+async function postVideo(url){
+  const fd = new FormData();
+  fd.append("url", url);
+  return fetch(API + "/api/convert/video", {method:"POST", body:fd, credentials:"include"});
+}
+
+/* ---------------- pipeline stage rail ---------------- */
+const STAGES = {
+  ebook: [
+    ["Ingest","upload received"], ["Detect","format sniffed"], ["Parse","pandoc → gfm"],
+    ["Structure","chapter split"], ["Format","frontmatter"], ["Emit","markdown ready"],
+  ],
+  audio: [
+    ["Ingest","upload received"], ["Detect","codec probe"], ["Transcribe","WhisperX / vLLM"],
+    ["Structure","segments → paras"], ["Format","frontmatter"], ["Emit","markdown ready"],
+  ],
+  video: [
+    ["Ingest","SSRF check"], ["Detect","caption probe"], ["Transcribe","captions or ASR"],
+    ["Structure","cues → paras"], ["Format","frontmatter"], ["Emit","markdown ready"],
+  ],
+};
+const THUMB = {ebook:["t-book","📖"], audio:["t-audio","🎧"], video:["t-video","▶"]};
+// stage index the rail parks on while the request is in flight
+const HOLD = {ebook:2, audio:2, video:2};
+
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function jobCard(kind, name, statusLabel, statusCls){
+  const [tc, glyph] = THUMB[kind];
+  const stages = STAGES[kind].map(([lab], i) =>
+    `<div class="stage" data-i="${i}"><div class="node">${i+1}</div><div class="lab">${lab}</div><div class="suh">&nbsp;</div></div>`
+  ).join("");
+  const el = document.createElement("div");
+  el.className = "job";
+  el.innerHTML =
+    `<div class="job-top">
+       <div class="job-thumb ${tc}">${glyph}</div>
+       <div class="job-id"><div class="nm">${esc(name)}</div><div class="meta">${kind}</div></div>
+       <div class="job-stat ${statusCls}">${statusLabel}</div>
+     </div>
+     <div class="rail">${stages}</div>
+     <div class="callout" style="display:none">
+       <svg class="ci" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+       <div class="ct"></div>
+     </div>`;
+  return el;
+}
+
+function setStage(card, i, state, sub){
+  const st = card.querySelectorAll(".stage")[i];
+  if(!st) return;
+  st.className = "stage " + state;
+  const node = st.querySelector(".node");
+  if(state === "complete") node.textContent = "✓";
+  else if(state === "active") node.innerHTML = '<span class="spin"></span>';
+  else if(state === "failed") node.textContent = "!";
+  else node.textContent = i + 1;
+  if(sub !== undefined) st.querySelector(".suh").innerHTML = sub || "&nbsp;";
+}
+function setStatus(card, label, cls){
+  const s = card.querySelector(".job-stat");
+  s.textContent = label; s.className = "job-stat " + cls;
+}
+function showCallout(card, html){
+  const c = card.querySelector(".callout");
+  c.querySelector(".ct").innerHTML = html;
+  c.style.display = "flex";
+}
+
+/* run a conversion with an animated rail; the API is synchronous, so the rail
+   advances on a timer to the "hold" stage and finishes when the response lands */
+let jobSeq = 0;
+async function runJob(kind, name, doPost){
+  $("sec-jobs").classList.add("show");
+  $("jobs-title").textContent = "Active job";
+  const t0 = Date.now();
+  const id = "job_" + (++jobSeq).toString(16).padStart(4,"0");
+  $("jobs-note").textContent = id + " · just started";
+  const tick = setInterval(() => {
+    $("jobs-note").textContent = id + " · started " + Math.round((Date.now()-t0)/1000) + "s ago";
+  }, 1000);
+
+  const card = jobCard(kind, name, "Processing", "s-run");
+  $("jobs").prepend(card);
+
+  const stages = STAGES[kind], hold = HOLD[kind];
+  let i = 0;
+  setStage(card, 0, "active", stages[0][1]);
+  const advance = setInterval(() => {
+    if(i >= hold) return;                       // park on the long stage
+    setStage(card, i, "complete", stages[i][1]);
+    i++;
+    setStage(card, i, "active", stages[i][1]);
+  }, 550);
+
+  let resp, body = "", json = null;
+  try{
+    resp = await doPost();
+    body = await resp.text();
+    try{ json = JSON.parse(body); }catch{}
+  }catch(e){
+    body = e.message;
+  }
+  clearInterval(advance); clearInterval(tick);
+  $("jobs-note").textContent = id + " · " + ((Date.now()-t0)/1000).toFixed(1) + "s";
+
+  if(resp && resp.ok && json && json.job_id){
+    // sweep the remaining stages to complete
+    for(let k = 0; k < stages.length; k++) setStage(card, k, "complete", stages[k][1]);
+    setStatus(card, "Done", "s-done");
+    if(kind === "video")
+      showCallout(card, json.used_captions
+        ? "<b>Captions found</b> — no transcription needed; cue text reflowed to paragraphs."
+        : "<b>No captions available</b> — transcribed locally on your machine.");
+    await loadResult(json.job_id, name);
+  }else{
+    for(let k = 0; k < i; k++) setStage(card, k, "complete", stages[k][1]);
+    setStage(card, i, "failed", "failed");
+    setStatus(card, "Failed", "s-fail");
+    const detail = (json && (json.detail || json.error)) || body || "request failed";
+    const label = resp && resp.status === 501 ? "<b>Needs a Whisper server</b> — " :
+                  resp && resp.status === 401 ? "<b>Not signed in</b> — " : "<b>Failed</b> — ";
+    showCallout(card, label + esc(String(detail).slice(0, 500)));
+  }
+  refreshJobs();
+}
+
+/* ---------------- recent jobs from the API ---------------- */
+async function refreshJobs(){
+  let jobs;
+  try{
+    const r = await fetch(API + "/api/jobs", {credentials:"include"});
+    if(!r.ok) return;
+    jobs = await r.json();
+  }catch{ return; }
+  if(!jobs.length) return;
+  // list completed/failed history below any live cards, newest first
+  document.querySelectorAll("#jobs .job.compact").forEach(el => el.remove());
+  $("sec-jobs").classList.add("show");
+  jobs.sort((a,b) => b.created_at.localeCompare(a.created_at));
+  for(const j of jobs.slice(0, 8)){
+    if(j.status === "processing") continue;   // live card already shows it
+    const cls = j.status === "complete" ? "s-done" : j.status === "failed" ? "s-fail" : "s-wait";
+    const label = j.status === "complete" ? "Done" : j.status === "failed" ? "Failed" : j.status;
+    const card = jobCard(j.kind === "ebook" ? "ebook" : j.kind, j.source_label || j.id, label, cls);
+    card.classList.add("compact");
+    card.querySelector(".rail").remove();
+    card.querySelector(".callout").remove();
+    card.querySelector(".meta").textContent = `${j.kind} · ${j.id} · ${j.created_at.replace("T"," ").replace("+00:00"," UTC")}`;
+    if(j.status === "complete"){
+      const btn = document.createElement("button");
+      btn.className = "job-open"; btn.textContent = "Open";
+      btn.addEventListener("click", () => loadResult(j.id, j.source_label || j.id));
+      card.querySelector(".job-top").appendChild(btn);
+    }
+    $("jobs").appendChild(card);
+  }
+  $("jobs-title").textContent = document.querySelector("#jobs .job:not(.compact)") ? "Active job" : "Recent jobs";
+}
+
+/* ---------------- result rendering ---------------- */
+function parseFrontmatter(md){
+  const m = md.match(/^---\n([\s\S]*?)\n---\n?/);
+  if(!m) return {fm: null, body: md};
+  const fm = {};
+  for(const line of m[1].split("\n")){
+    const i = line.indexOf(":");
+    if(i > 0) fm[line.slice(0,i).trim()] = line.slice(i+1).trim();
+  }
+  return {fm, body: md.slice(m[0].length)};
+}
+
+async function loadResult(jobId, name){
+  let md;
+  try{
+    const r = await fetch(`${API}/api/jobs/${jobId}/markdown`, {credentials:"include"});
+    if(!r.ok) return;
+    md = await r.text();
+  }catch{ return; }
+  currentMd = md;
+  currentName = (name || "markdownify").replace(/\.[a-z0-9]+$/i,"").replace(/[^\w.-]+/g,"_").slice(0,60) || "markdownify";
+
+  const {fm, body} = parseFrontmatter(md);
+
+  // H3: raw HTML disabled in marked, then DOMPurify — never trust converter output.
+  let html = DOMPurify.sanitize(marked.parse(body, {mangle:false, headerIds:false}));
+  // decorate [mm:ss] / [hh:mm:ss] timestamps (post-sanitize; digits+colons only)
+  html = html.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, '<span class="ts">[$1]</span>');
+
+  const rv = $("rendered-view");
+  rv.innerHTML = "";
+  if(fm){
+    const box = document.createElement("div");
+    box.className = "fm";
+    for(const [k,v] of Object.entries(fm)){
+      const row = document.createElement("div"); row.className = "row";
+      const key = document.createElement("span"); key.className = "key"; key.textContent = k + ":";
+      const val = document.createElement("span"); val.className = "val"; val.textContent = v;
+      row.append(key, val); box.appendChild(row);
+    }
+    rv.appendChild(box);
+  }
+  const bodyHost = document.createElement("div");
+  bodyHost.innerHTML = html;
+  rv.appendChild(bodyHost);
+
+  $("raw-view").textContent = md;
+
+  // TOC from rendered headings
+  const toc = $("toc");
+  toc.innerHTML = '<div class="tt">Contents</div>';
+  const addLink = (label, target, cur) => {
+    const a = document.createElement("a");
+    a.href = "#"; a.textContent = label;
+    if(cur) a.className = "cur";
+    a.addEventListener("click", e => {
+      e.preventDefault();
+      toc.querySelectorAll("a").forEach(x => x.classList.remove("cur"));
+      a.classList.add("cur");
+      (target || rv).scrollIntoView !== undefined && target
+        ? target.scrollIntoView({behavior:"smooth", block:"start"})
+        : rv.scrollTo({top:0, behavior:"smooth"});
+    });
+    toc.appendChild(a);
+  };
+  if(fm) addLink("Frontmatter", null, true);
+  const heads = bodyHost.querySelectorAll("h1,h2");
+  heads.forEach((h, idx) => addLink(h.textContent.slice(0,48), h, !fm && idx === 0));
+
+  const words = (body.match(/\S+/g) || []).length;
+  const kb = Math.max(1, Math.round(md.length / 1024));
+  const chapters = bodyHost.querySelectorAll("h1,h2").length || 1;
+  $("result-note").textContent = `${chapters} chapter${chapters===1?"":"s"} · ${words.toLocaleString()} words · ${kb} KB`;
+
+  $("sec-result").classList.add("show");
+  view("prev");
+  $("sec-result").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+/* preview / raw toggle */
+function view(mode){
+  $("seg-prev").classList.toggle("on", mode==="prev");
+  $("seg-raw").classList.toggle("on", mode==="raw");
+  $("rendered-view").style.display = mode==="prev" ? "block" : "none";
+  $("raw-view").style.display = mode==="raw" ? "block" : "none";
+}
+$("seg-prev").addEventListener("click", () => view("prev"));
+$("seg-raw").addEventListener("click", () => view("raw"));
+
+/* ---------------- download / per-chapter zip ---------------- */
+function saveBlob(blob, filename){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("btn-dl").addEventListener("click", () => {
+  if(currentMd) saveBlob(new Blob([currentMd], {type:"text/markdown"}), currentName + ".md");
+});
+
+/* minimal ZIP writer — STORE method, no compression, no dependencies */
+function crc32(buf){
+  let c, table = crc32.t || (crc32.t = (() => {
+    const t = new Int32Array(256);
+    for(let n=0;n<256;n++){ c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320 ^ (c>>>1) : c>>>1; t[n]=c; }
+    return t;
+  })());
+  c = 0 ^ (-1);
+  for(let i=0;i<buf.length;i++) c = (c>>>8) ^ table[(c ^ buf[i]) & 0xFF];
+  return (c ^ (-1)) >>> 0;
+}
+function buildZip(files){ // files: [{name, data:Uint8Array}]
+  const enc = new TextEncoder(), chunks = [], central = [];
+  let offset = 0;
+  const u16 = v => new Uint8Array([v&255, (v>>8)&255]);
+  const u32 = v => new Uint8Array([v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255]);
+  for(const f of files){
+    const nm = enc.encode(f.name), crc = crc32(f.data);
+    const local = [u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0),
+                   u32(crc), u32(f.data.length), u32(f.data.length), u16(nm.length), u16(0), nm, f.data];
+    central.push({nm, crc, size: f.data.length, offset});
+    for(const part of local){ chunks.push(part); offset += part.length; }
+  }
+  const cdStart = offset;
+  for(const e of central){
+    const rec = [u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0),
+                 u32(e.crc), u32(e.size), u32(e.size), u16(e.nm.length), u16(0), u16(0),
+                 u16(0), u16(0), u32(0), u32(e.offset), e.nm];
+    for(const part of rec){ chunks.push(part); offset += part.length; }
+  }
+  chunks.push(u32(0x06054b50), u16(0), u16(0), u16(central.length), u16(central.length),
+              u32(offset - cdStart), u32(cdStart), u16(0));
+  return new Blob(chunks, {type:"application/zip"});
+}
+$("btn-zip").addEventListener("click", () => {
+  if(!currentMd) return;
+  const {fm, body} = parseFrontmatter(currentMd);
+  const front = fm ? currentMd.slice(0, currentMd.length - body.length) : "";
+  const parts = body.split(/^(?=#{1,2}\s)/m).filter(s => s.trim());
+  const enc = new TextEncoder();
+  const files = parts.map((p, i) => {
+    const title = (p.match(/^#{1,2}\s+(.*)$/m) || [,"chapter"])[1]
+      .replace(/[^\w.-]+/g,"_").slice(0,50) || "chapter";
+    const n = String(i+1).padStart(2,"0");
+    return {name: `${currentName}/${n}_${title}.md`, data: enc.encode((i===0?front:"") + p)};
+  });
+  if(!files.length) files.push({name: currentName + "/document.md", data: enc.encode(currentMd)});
+  saveBlob(buildZip(files), currentName + "_chapters.zip");
+});
+
+/* boot: show any prior jobs for this principal */
+refreshJobs();
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "_comment": "infra/seccomp/worker.json — C3 sandbox for media-parsing workers (ffmpeg/pandoc/pdf/ebook). Default-deny syscalls; allow only the common safe set. Apply with docker run --security-opt seccomp=infra/seccomp/worker.json and additionally: --cap-drop=ALL --read-only --network=none (parsing workers have NO network). The video worker is the exception: it needs egress, but to PUBLIC internet only, enforced by a network namespace (see compose notes), plus the app-layer SSRF guard (C1).",
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "archMap": [
+    { "architecture": "SCMP_ARCH_X86_64", "subArchitectures": ["SCMP_ARCH_X86", "SCMP_ARCH_X32"] },
+    { "architecture": "SCMP_ARCH_AARCH64", "subArchitectures": ["SCMP_ARCH_ARM"] }
+  ],
+  "syscalls": [
+    {
+      "names": [
+        "read", "write", "open", "openat", "close", "stat", "fstat", "lstat",
+        "lseek", "mmap", "mprotect", "munmap", "brk", "rt_sigaction",
+        "rt_sigprocmask", "rt_sigreturn", "ioctl", "pread64", "pwrite64",
+        "readv", "writev", "access", "pipe", "pipe2", "select", "poll",
+        "dup", "dup2", "dup3", "nanosleep", "getpid", "getppid", "getuid",
+        "getgid", "geteuid", "getegid", "clone", "fork", "vfork", "execve",
+        "exit", "exit_group", "wait4", "kill", "fcntl", "flock", "fsync",
+        "getcwd", "chdir", "rename", "mkdir", "rmdir", "unlink", "unlinkat",
+        "readlink", "readlinkat", "chmod", "fchmod", "getrlimit", "getrusage",
+        "sysinfo", "times", "uname", "fadvise64", "clock_gettime",
+        "clock_getres", "gettimeofday", "getdents", "getdents64", "futex",
+        "sched_getaffinity", "sched_yield", "set_tid_address", "set_robust_list",
+        "get_robust_list", "prlimit64", "arch_prctl", "epoll_create1",
+        "epoll_ctl", "epoll_wait", "epoll_pwait", "eventfd2", "newfstatat",
+        "statx", "faccessat", "faccessat2", "memfd_create", "getrandom",
+        "madvise", "mremap", "restart_syscall"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    }
+  ]
+}

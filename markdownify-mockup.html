@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdownify — Universal Content to Markdown</title>
+<style>
+  :root{
+    --ink:#0a0e0d;          /* near-black green-black */
+    --panel:#111716;
+    --panel2:#0d1211;
+    --line:#1f2a28;
+    --line2:#2b3a37;
+    --fog:#8a9a96;          /* muted text */
+    --chalk:#e8efe c;
+    --chalk:#e8efec;
+    --signal:#5ef2c4;        /* signal mint */
+    --signal-dim:#2f6b59;
+    --amber:#f2b35e;         /* fallback/transcribe */
+    --violet:#9d8cff;        /* video */
+    --paper:#f4f1ea;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--ink);
+    color:var(--chalk);
+    font-family:'Inter','SF Pro Text',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    line-height:1.5;
+    padding-bottom:80px;
+  }
+  ::selection{background:var(--signal);color:var(--ink)}
+
+  .mono{font-family:'SF Mono','JetBrains Mono',ui-monospace,Menlo,monospace}
+
+  /* ---- shell ---- */
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header.bar{
+    border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:40;
+    background:rgba(10,14,13,.82);
+    backdrop-filter:blur(14px);
+  }
+  .bar-inner{display:flex;align-items:center;justify-content:space-between;height:64px}
+  .logo{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:-.02em}
+  .logo .glyph{
+    width:30px;height:30px;border-radius:8px;
+    background:
+      linear-gradient(135deg,var(--signal),var(--signal-dim));
+    display:grid;place-items:center;color:var(--ink);font-weight:800;
+    font-family:ui-monospace,monospace;font-size:15px;
+    box-shadow:0 0 0 1px rgba(94,242,196,.3), 0 6px 22px -8px rgba(94,242,196,.5);
+  }
+  .logo small{display:block;font-size:11px;color:var(--fog);font-weight:400;letter-spacing:.04em}
+  .bar-meta{display:flex;gap:18px;align-items:center;font-size:12px;color:var(--fog)}
+  .pill{display:flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:100px;padding:5px 12px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--signal);box-shadow:0 0 8px var(--signal)}
+
+  /* ---- hero / intake ---- */
+  .hero{padding:54px 0 30px}
+  .eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--signal);margin-bottom:18px;font-weight:500}
+  h1{font-size:clamp(30px,5vw,52px);line-height:1.02;letter-spacing:-.03em;font-weight:680;max-width:16ch}
+  h1 em{font-style:normal;color:var(--fog)}
+  .sub{margin-top:18px;color:var(--fog);max-width:54ch;font-size:16px}
+
+  /* intake card */
+  .intake{margin-top:34px;border:1px solid var(--line2);border-radius:18px;background:linear-gradient(180deg,var(--panel),var(--panel2));overflow:hidden}
+  .tabs{display:flex;border-bottom:1px solid var(--line)}
+  .tab{
+    flex:1;padding:16px 14px;background:none;border:none;color:var(--fog);
+    font-size:14px;cursor:pointer;display:flex;align-items:center;gap:10px;justify-content:center;
+    font-weight:500;position:relative;transition:color .2s;
+  }
+  .tab .ti{width:20px;height:20px;opacity:.8}
+  .tab[aria-selected="true"]{color:var(--chalk)}
+  .tab[aria-selected="true"]::after{content:"";position:absolute;left:18px;right:18px;bottom:-1px;height:2px;background:var(--signal)}
+  .tab:hover{color:var(--chalk)}
+
+  .drop{padding:34px;min-height:200px}
+  .dropzone{
+    border:1.5px dashed var(--line2);border-radius:14px;padding:36px;text-align:center;
+    transition:border-color .2s,background .2s;cursor:pointer;
+  }
+  .dropzone:hover{border-color:var(--signal-dim);background:rgba(94,242,196,.03)}
+  .dz-icon{width:46px;height:46px;margin:0 auto 14px;color:var(--signal)}
+  .dz-title{font-size:16px;font-weight:560;margin-bottom:6px}
+  .dz-sub{color:var(--fog);font-size:13px}
+  .formats{margin-top:18px;display:flex;flex-wrap:wrap;gap:7px;justify-content:center}
+  .fmt{font-size:11px;color:var(--fog);border:1px solid var(--line);border-radius:6px;padding:3px 9px}
+
+  .urlbar{display:flex;gap:10px;margin-top:6px}
+  .urlbar input{
+    flex:1;background:var(--ink);border:1px solid var(--line2);border-radius:11px;
+    padding:15px 16px;color:var(--chalk);font-size:14px;font-family:inherit;
+  }
+  .urlbar input:focus{outline:none;border-color:var(--signal-dim);box-shadow:0 0 0 3px rgba(94,242,196,.1)}
+  .urlbar input::placeholder{color:#5a6764}
+  .btn{
+    background:var(--signal);color:var(--ink);border:none;border-radius:11px;
+    padding:0 24px;font-weight:640;font-size:14px;cursor:pointer;white-space:nowrap;
+    transition:transform .12s, box-shadow .2s;
+  }
+  .btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px -10px var(--signal)}
+  .btn:active{transform:translateY(0)}
+  .url-hint{margin-top:14px;font-size:12px;color:var(--fog);display:flex;align-items:center;gap:8px}
+  .url-hint .k{color:var(--violet)}
+
+  /* options row */
+  .opts{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;padding-top:22px;border-top:1px solid var(--line)}
+  .opt{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--fog);border:1px solid var(--line2);border-radius:9px;padding:9px 13px;cursor:pointer;user-select:none}
+  .opt:hover{border-color:var(--line2);color:var(--chalk)}
+  .toggle{width:34px;height:19px;border-radius:100px;background:var(--line2);position:relative;transition:background .2s;flex-shrink:0}
+  .toggle::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--fog);transition:transform .2s,background .2s}
+  .opt.on .toggle{background:var(--signal-dim)}
+  .opt.on .toggle::after{transform:translateX(15px);background:var(--signal)}
+  .opt.on{color:var(--chalk);border-color:var(--signal-dim)}
+
+  /* ---- pipeline / job view ---- */
+  section.flow{padding:48px 0 10px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:26px}
+  .sec-head h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--fog);font-weight:600}
+  .sec-head .note{font-size:12px;color:var(--fog)}
+
+  .job{border:1px solid var(--line);border-radius:16px;background:var(--panel2);overflow:hidden;margin-bottom:18px}
+  .job-top{display:flex;align-items:center;gap:16px;padding:18px 20px;border-bottom:1px solid var(--line)}
+  .job-thumb{width:46px;height:46px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;font-size:20px}
+  .t-video{background:rgba(157,140,255,.12);color:var(--violet);border:1px solid rgba(157,140,255,.25)}
+  .t-audio{background:rgba(242,179,94,.12);color:var(--amber);border:1px solid rgba(242,179,94,.25)}
+  .t-book{background:rgba(94,242,196,.1);color:var(--signal);border:1px solid rgba(94,242,196,.25)}
+  .job-id{flex:1;min-width:0}
+  .job-id .nm{font-size:14.5px;font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .job-id .meta{font-size:12px;color:var(--fog);margin-top:3px}
+  .job-stat{font-size:12px;font-weight:600;padding:5px 11px;border-radius:7px}
+  .s-run{background:rgba(94,242,196,.12);color:var(--signal)}
+  .s-done{background:rgba(94,242,196,.12);color:var(--signal)}
+  .s-wait{background:rgba(138,154,150,.12);color:var(--fog)}
+
+  /* stage rail */
+  .rail{display:flex;padding:20px 20px 22px;gap:0;position:relative}
+  .stage{flex:1;position:relative;padding-right:8px}
+  .stage:not(:last-child)::after{
+    content:"";position:absolute;top:11px;left:calc(50% + 14px);right:calc(-50% + 14px);height:2px;background:var(--line2);
+  }
+  .stage.complete:not(:last-child)::after{background:var(--signal-dim)}
+  .node{
+    width:24px;height:24px;border-radius:50%;border:2px solid var(--line2);background:var(--panel2);
+    display:grid;place-items:center;position:relative;z-index:2;margin-bottom:10px;
+    font-size:11px;color:var(--fog);
+  }
+  .stage.complete .node{border-color:var(--signal);background:var(--signal);color:var(--ink);font-weight:700}
+  .stage.active .node{border-color:var(--signal);box-shadow:0 0 0 4px rgba(94,242,196,.14)}
+  .stage.active .node .spin{width:9px;height:9px;border:2px solid var(--signal);border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .stage .lab{font-size:12px;color:var(--fog);font-weight:500}
+  .stage.active .lab,.stage.complete .lab{color:var(--chalk)}
+  .stage .suh{font-size:11px;color:var(--fog);margin-top:2px;height:14px}
+  .stage.active .suh{color:var(--signal)}
+
+  /* fallback callout inside active job */
+  .callout{margin:0 20px 20px;border:1px solid rgba(242,179,94,.3);background:rgba(242,179,94,.06);border-radius:11px;padding:13px 15px;display:flex;gap:12px;align-items:flex-start;font-size:12.5px;color:#e7d3b0}
+  .callout .ci{color:var(--amber);flex-shrink:0;margin-top:1px}
+  .callout b{color:var(--amber);font-weight:600}
+
+  /* ---- output preview ---- */
+  .out{border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:8px}
+  .out-bar{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .out-bar .left{display:flex;align-items:center;gap:12px;font-size:13px}
+  .seg{display:flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+  .seg button{background:none;border:none;color:var(--fog);font-size:12px;padding:6px 13px;cursor:pointer;font-family:inherit}
+  .seg button.on{background:var(--line2);color:var(--chalk)}
+  .out-actions{display:flex;gap:9px}
+  .gbtn{font-size:12.5px;border:1px solid var(--line2);background:none;color:var(--chalk);border-radius:8px;padding:7px 13px;cursor:pointer;display:flex;align-items:center;gap:7px}
+  .gbtn:hover{border-color:var(--signal-dim)}
+  .gbtn.prime{background:var(--signal);color:var(--ink);border-color:var(--signal);font-weight:600}
+
+  .out-body{display:grid;grid-template-columns:200px 1fr}
+  .toc{border-right:1px solid var(--line);padding:16px 14px;background:var(--panel2)}
+  .toc .tt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--fog);margin-bottom:12px}
+  .toc a{display:block;font-size:12.5px;color:var(--fog);padding:6px 9px;border-radius:7px;text-decoration:none;margin-bottom:2px}
+  .toc a:hover{background:var(--line);color:var(--chalk)}
+  .toc a.cur{background:rgba(94,242,196,.1);color:var(--signal)}
+  .render{padding:26px 30px;min-height:340px;background:var(--ink)}
+
+  /* markdown render styling */
+  .render h1.mh{font-size:24px;letter-spacing:-.02em;margin-bottom:6px}
+  .render .fm{border:1px solid var(--line);border-left:3px solid var(--signal);border-radius:0 8px 8px 0;padding:13px 16px;margin:16px 0 24px;font-size:12.5px}
+  .render .fm .row{display:flex;gap:10px;margin:3px 0}
+  .render .fm .key{color:var(--violet);min-width:74px}
+  .render .fm .val{color:var(--fog)}
+  .render h2.mh{font-size:17px;margin:26px 0 10px;padding-top:18px;border-top:1px solid var(--line);letter-spacing:-.01em}
+  .render h2.mh:first-of-type{border-top:none;padding-top:0}
+  .render p{color:#c2cecb;font-size:14.5px;margin:12px 0;max-width:64ch}
+  .render .ts{color:var(--signal-dim);font-size:11px}
+  .render .spk{color:var(--amber);font-weight:600;font-size:13px}
+
+  .raw{padding:26px 30px;font-size:13px;color:#aebbb8;white-space:pre-wrap;display:none;background:var(--ink)}
+  .raw .h{color:var(--signal)}
+  .raw .key{color:var(--violet)}
+  .raw .str{color:var(--amber)}
+
+  footer{margin-top:60px;border-top:1px solid var(--line);padding:30px 0;color:var(--fog);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px}
+  footer .mono{color:var(--fog)}
+
+  @media(max-width:760px){
+    .out-body{grid-template-columns:1fr}
+    .toc{display:none}
+    .rail{flex-direction:column;gap:14px}
+    .stage:not(:last-child)::after{display:none}
+    .stage{display:flex;align-items:center;gap:12px;padding:0}
+    .node{margin-bottom:0}
+    .tab span{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar-inner">
+    <div class="logo">
+      <div class="glyph">↓</div>
+      <div>Markdownify<small>self-hosted · runs on your hardware</small></div>
+    </div>
+    <div class="bar-meta">
+      <div class="pill"><span class="dot"></span> WhisperX&nbsp;large-v3 · resident</div>
+      <div class="pill mono">128GB · 41% used</div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- HERO + INTAKE -->
+  <div class="hero">
+    <div class="eyebrow">Books · Audiobooks · Video</div>
+    <h1>Turn anything you read or hear into <em>clean Markdown.</em></h1>
+    <p class="sub">One pipeline. Drop an EPUB, point it at an audiobook, or paste a YouTube link — it routes to the right engine, transcribes only when it has to, and hands back structured Markdown with frontmatter and chapters.</p>
+
+    <div class="intake">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="false" onclick="setTab(this,'book')">
+          <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5a2 2 0 0 1 2-2h11v16H6a2 2 0 0 0-2 2z"/><path d="M17 3v16"/></svg>
+          <span>Ebook / PDF</span>
+        </button>
+        <button class="tab" role="tab" aria-selected="false" onclick="setTab(this,'audio')">
+          <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12"/></svg>
+          <span>Audiobook</span>
+        </button>
+        <button class="tab" role="tab" aria-selected="true" onclick="setTab(this,'video')">
+          <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/></svg>
+          <span>Video / YouTube</span>
+        </button>
+      </div>
+
+      <!-- VIDEO panel -->
+      <div class="drop" id="panel-video">
+        <div class="urlbar">
+          <input value="https://youtube.com/watch?v=architecture-deep-dive" />
+          <button class="btn">Convert →</button>
+        </div>
+        <div class="url-hint">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="k"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+          Checks for <span class="k">official captions</span> first → auto-captions → falls back to local transcription. Playlists &amp; channels supported.
+        </div>
+        <div class="opts">
+          <div class="opt on" onclick="this.classList.toggle('on')"><span class="toggle"></span> Timestamp anchors</div>
+          <div class="opt" onclick="this.classList.toggle('on')"><span class="toggle"></span> Speaker labels</div>
+          <div class="opt on" onclick="this.classList.toggle('on')"><span class="toggle"></span> LLM paragraph cleanup</div>
+          <div class="opt" onclick="this.classList.toggle('on')"><span class="toggle"></span> Obsidian export</div>
+        </div>
+      </div>
+
+      <!-- BOOK panel -->
+      <div class="drop" id="panel-book" style="display:none">
+        <div class="dropzone">
+          <svg class="dz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <div class="dz-title">Drop an ebook, or click to browse</div>
+          <div class="dz-sub">Structured formats parse instantly. Scanned PDFs route through Docling.</div>
+          <div class="formats">
+            <span class="fmt">EPUB</span><span class="fmt">MOBI</span><span class="fmt">AZW3</span><span class="fmt">PDF</span><span class="fmt">DOCX</span><span class="fmt">FB2</span>
+          </div>
+        </div>
+        <div class="opts">
+          <div class="opt on" onclick="this.classList.toggle('on')"><span class="toggle"></span> Split by chapter</div>
+          <div class="opt on" onclick="this.classList.toggle('on')"><span class="toggle"></span> YAML frontmatter</div>
+          <div class="opt" onclick="this.classList.toggle('on')"><span class="toggle"></span> Localize images</div>
+          <div class="opt" onclick="this.classList.toggle('on')"><span class="toggle"></span> Obsidian export</div>
+        </div>
+      </div>
+
+      <!-- AUDIO panel -->
+      <div class="drop" id="panel-audio" style="display:none">
+        <div class="dropzone">
+          <svg class="dz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12"/></svg>
+          <div class="dz-title">Drop an audiobook or folder of chapters</div>
+          <div class="dz-sub">Embedded chapter metadata becomes headings. One narrator? Leave diarization off for speed.</div>
+          <div class="formats">
+            <span class="fmt">M4B</span><span class="fmt">MP3</span><span class="fmt">M4A</span><span class="fmt">FLAC</span><span class="fmt">WAV</span><span class="fmt">OGG</span>
+          </div>
+        </div>
+        <div class="opts">
+          <div class="opt on" onclick="this.classList.toggle('on')"><span class="toggle"></span> Chapters → headings</div>
+          <div class="opt" onclick="this.classList.toggle('on')"><span class="toggle"></span> Speaker diarization</div>
+          <div class="opt on" onclick="this.classList.toggle('on')"><span class="toggle"></span> LLM paragraph cleanup</div>
+          <div class="opt" onclick="this.classList.toggle('on')"><span class="toggle"></span> Keep timestamps</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIPELINE -->
+  <section class="flow">
+    <div class="sec-head">
+      <h2>Active job</h2>
+      <div class="note mono">job_7f3a · started 2m 14s ago</div>
+    </div>
+
+    <div class="job">
+      <div class="job-top">
+        <div class="job-thumb t-video">▶</div>
+        <div class="job-id">
+          <div class="nm">Enterprise Architecture Deep Dive — CSDM in Practice</div>
+          <div class="meta">YouTube · 1h 04m · no official captions found</div>
+        </div>
+        <div class="job-stat s-run">Transcribing</div>
+      </div>
+
+      <div class="rail">
+        <div class="stage complete">
+          <div class="node">✓</div>
+          <div class="lab">Ingest</div>
+          <div class="suh">yt-dlp · audio pulled</div>
+        </div>
+        <div class="stage complete">
+          <div class="node">✓</div>
+          <div class="lab">Detect</div>
+          <div class="suh">no captions → ASR</div>
+        </div>
+        <div class="stage active">
+          <div class="node"><span class="spin"></span></div>
+          <div class="lab">Transcribe</div>
+          <div class="suh">WhisperX · 68%</div>
+        </div>
+        <div class="stage">
+          <div class="node">4</div>
+          <div class="lab">Structure</div>
+          <div class="suh">&nbsp;</div>
+        </div>
+        <div class="stage">
+          <div class="node">5</div>
+          <div class="lab">Format</div>
+          <div class="suh">&nbsp;</div>
+        </div>
+        <div class="stage">
+          <div class="node">6</div>
+          <div class="lab">Emit</div>
+          <div class="suh">&nbsp;</div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <svg class="ci" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+        <div><b>No captions available</b> — running local WhisperX (large-v3, int8) locally at high speed. Estimated 21s remaining. VAD pre-filter is suppressing silence to avoid hallucinated text.</div>
+      </div>
+    </div>
+
+    <!-- DONE JOB -> OUTPUT -->
+    <div class="sec-head" style="margin-top:42px">
+      <h2>Result</h2>
+      <div class="note mono">3 chapters · 11,420 words · 38 KB</div>
+    </div>
+
+    <div class="out">
+      <div class="out-bar">
+        <div class="left">
+          <div class="seg">
+            <button class="on" onclick="view('rendered',this)">Preview</button>
+            <button onclick="view('raw',this)">Raw .md</button>
+          </div>
+        </div>
+        <div class="out-actions">
+          <button class="gbtn">Per-chapter ZIP</button>
+          <button class="gbtn prime">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 12l-4-4m4 4l4-4"/><path d="M4 20h16"/></svg>
+            Download
+          </button>
+        </div>
+      </div>
+
+      <div class="out-body">
+        <nav class="toc">
+          <div class="tt">Contents</div>
+          <a class="cur" href="#">Frontmatter</a>
+          <a href="#">01 · Why CSDM exists</a>
+          <a href="#">02 · The four domains</a>
+          <a href="#">03 · Common SBB mistakes</a>
+        </nav>
+
+        <div class="render" id="rendered-view">
+          <h1 class="mh">Enterprise Architecture Deep Dive</h1>
+          <div class="fm">
+            <div class="row"><span class="key">title:</span><span class="val">Enterprise Architecture Deep Dive — CSDM in Practice</span></div>
+            <div class="row"><span class="key">source:</span><span class="val">youtube · architecture-deep-dive</span></div>
+            <div class="row"><span class="key">duration:</span><span class="val">01:04:12</span></div>
+            <div class="row"><span class="key">transcribed:</span><span class="val">whisperx-large-v3 · local</span></div>
+            <div class="row"><span class="key">tags:</span><span class="val">[csdm, architecture, servicenow]</span></div>
+          </div>
+
+          <h2 class="mh">01 · Why CSDM exists</h2>
+          <p><span class="ts">[00:42]</span> The Common Service Data Model isn't a product you install — it's an agreement about where data lives. Most organizations get into trouble because the same business service is described five different ways across five tables.</p>
+          <p>When you map everything back to a single canonical model, the reporting layer stops lying to you. That's the whole pitch, and everything downstream depends on getting these foundations right.</p>
+
+          <h2 class="mh">02 · The four domains</h2>
+          <p><span class="ts">[14:08]</span> CSDM organizes around design, manage, sell/consume, and foundation. The mistake people make is treating these as sequential phases rather than concurrent perspectives on the same CMDB.</p>
+          <p>Foundation is where you start, but you never really finish it — it evolves with the estate it describes.</p>
+        </div>
+
+        <div class="raw" id="raw-view"><span class="h">---</span>
+<span class="key">title</span>: Enterprise Architecture Deep Dive — CSDM in Practice
+<span class="key">source</span>: <span class="str">youtube · architecture-deep-dive</span>
+<span class="key">duration</span>: <span class="str">01:04:12</span>
+<span class="key">transcribed_with</span>: <span class="str">whisperx-large-v3 (local)</span>
+<span class="key">tags</span>: [csdm, architecture, servicenow]
+<span class="h">---</span>
+
+<span class="h">## 01 · Why CSDM exists</span>
+
+<span class="str">[00:42]</span> The Common Service Data Model isn't a product
+you install — it's an agreement about where data lives. Most
+organizations get into trouble because the same business service
+is described five different ways across five tables.
+
+When you map everything back to a single canonical model, the
+reporting layer stops lying to you.
+
+<span class="h">## 02 · The four domains</span>
+
+<span class="str">[14:08]</span> CSDM organizes around design, manage,
+sell/consume, and foundation...</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Markdownify — runs entirely on your hardware. Nothing leaves your machine unless you route to an API tier.</div>
+    <div class="mono">v0.1 mockup · pandoc · faster-whisper · yt-dlp · poppler</div>
+  </footer>
+</div>
+
+<script>
+  function setTab(btn,which){
+    document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected','false'));
+    btn.setAttribute('aria-selected','true');
+    ['book','audio','video'].forEach(p=>{
+      document.getElementById('panel-'+p).style.display = (p===which)?'block':'none';
+    });
+  }
+  function view(mode,btn){
+    document.querySelectorAll('.seg button').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on');
+    document.getElementById('rendered-view').style.display = (mode==='rendered')?'block':'none';
+    document.getElementById('raw-view').style.display = (mode==='raw')?'block':'none';
+  }
+</script>
+</body>
+</html>

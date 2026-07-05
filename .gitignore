@@ -1,0 +1,28 @@
+# --- secrets & local config (NEVER commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+**/cloudflared/*.json
+
+# --- Claude Code local state (worktrees, settings — may contain other projects) ---
+.claude/
+
+# --- python ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# --- runtime state (launcher pids/logs, downloaded models, generated output) ---
+.run/
+models/
+markdown-out/
+sbom.cdx.json
+
+# --- OS / editor cruft ---
+.DS_Store
+*.swp

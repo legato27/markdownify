@@ -1,0 +1,24 @@
+# infra/cloudflared/config.yml
+# Cloudflare Tunnel — outbound-only ingress to the host. No inbound port opens.
+# The orchestrator binds to 127.0.0.1 only; this tunnel is the sole path in,
+# and Cloudflare Access (configured in the CF dashboard) gates it with the
+# family Google-account allowlist. The FastAPI origin ALSO validates the signed
+# Access JWT on every request (C2) — so even a direct-to-origin call is refused.
+#
+# Setup:
+#   cloudflared tunnel login
+#   cloudflared tunnel create markdownify
+#   cloudflared tunnel route dns markdownify api.markdownify.example.com
+#   cloudflared tunnel --config infra/cloudflared/config.yml run
+
+tunnel: markdownify
+credentials-file: /etc/cloudflared/markdownify.json
+
+ingress:
+  - hostname: api.markdownify.example.com
+    service: http://127.0.0.1:7878
+    originRequest:
+      # never disable TLS verify for a non-loopback origin; loopback here is fine
+      connectTimeout: 30s
+      noHappyEyeballs: true
+  - service: http_status:404

@@ -1,0 +1,56 @@
+# docker-compose.yml — Markdownify — self-hosted deployment
+#
+# Security model:
+#   • api binds loopback; only cloudflared reaches it, and only the tunnel
+#     reaches cloudflared. No inbound ports are published to the host/LAN.
+#   • parsing workers (when split out) run --cap-drop=ALL, read-only, seccomp,
+#     and network_mode: none. The video worker is the only one with egress, and
+#     it must run in a namespace restricted to public internet (see note).
+#   • put the host on an isolated VLAN (H1) so even a full compromise cannot
+#     reach personal devices.
+#
+# vLLM is run separately (it needs the GPU runtime); point VLLM_BASE_URL at it.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    environment:
+      - CF_TEAM_DOMAIN=${CF_TEAM_DOMAIN}
+      - CF_ACCESS_AUD=${CF_ACCESS_AUD}
+      - FAMILY_ALLOWLIST=${FAMILY_ALLOWLIST}
+      - UI_ORIGIN=${UI_ORIGIN}
+      - TRANSCRIBE_BACKEND=${TRANSCRIBE_BACKEND:-vllm_whisper}
+      - VLLM_BASE_URL=${VLLM_BASE_URL:-http://vllm:8001/v1}
+      - VLLM_API_KEY=${VLLM_API_KEY}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-200}
+      # AUTH_DISABLED must NOT be set here. Absence = auth enforced.
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # loopback only — the tunnel connects over the shared network namespace
+    network_mode: "service:cloudflared"
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest   # pin by digest in production
+    command: tunnel --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./infra/cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+      - ${CF_CREDENTIALS_FILE}:/etc/cloudflared/markdownify.json:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+# NOTE on the video worker egress (C1, second layer):
+# When you split the video worker into its own service, DO NOT give it the LAN.
+# Run it with its own network that has a firewall/route policy permitting only
+# public egress (deny RFC1918, loopback, link-local). The app-layer SSRF guard
+# in app/security.py is the first layer; that network policy is the enforcement.

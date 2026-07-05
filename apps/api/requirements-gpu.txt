@@ -1,0 +1,15 @@
+# GPU-host runtime deps (not needed for a pure ebook install). Pin exact
+# versions (and verify against PyPI) before deploying; run `make security-scan`
+# after any change.
+#
+# Drive the live audio/video features:
+#   faster-whisper   — powers apps/whisper/server.py (CPU transcription)
+#   yt-dlp           — caption fetch + audio extraction for the video path
+faster-whisper
+yt-dlp
+# Optional / future backends:
+vllm                 # GPU Whisper via OpenAI-compatible endpoint (alt to faster-whisper)
+whisperx             # word-level timestamps + diarization
+pyannote.audio       # diarization models for whisperx
+docling              # scanned/complex PDF upgrade path
+openai               # client, if routing to a hosted transcription tier
